@@ -1,0 +1,35 @@
+# Trechos relevantes do data/app.ini do Nginx UI (o resto fica no padrao)
+
+[server]
+Port = 9000
+
+[auth]
+BanThresholdMinutes         = 10
+MaxAttempts                 = 10
+SecureSessionTimeoutMinutes = 10
+
+# SSO via Casdoor (OIDC). Endpoint = endereco interno; ExternalUrl = o que o navegador acessa.
+[casdoor]
+Endpoint        = http://10.0.0.20:8000
+ExternalUrl     = https://sso.example.com
+ClientId        = <client-id-da-aplicacao-no-casdoor>
+ClientSecret    = <client-secret>
+CertificatePath = /etc/nginx-ui/casdoor-cert.pem      # certificado publico que assina os JWT do Casdoor
+Organization    = minha-org
+Application     = nginx-ui
+RedirectUri     = https://nginxui.example.com/casdoor-callback
+
+# NGINX controlado em outro container
+[nginx]
+ContainerName  = proxy-reverso       # nome do container onde rodam nginx -t / reload
+RestartCmd     = nginx -s reload
+StubStatusPort = 51820               # atendido pela ponte-stub-status
+
+[site_check]
+Enabled         = true
+Concurrency     = 5
+IntervalSeconds = 300
+
+[upstream_check]
+Enabled         = true
+IntervalSeconds = 30

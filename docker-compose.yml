@@ -1,0 +1,42 @@
+# Nginx UI controlando um NGINX que roda em OUTRO container (proxy reverso de producao)
+#
+# - O Nginx UI edita a pasta de config do proxy e executa `nginx -t` / reload DENTRO do
+#   container do proxy (via docker.sock + ContainerName no app.ini)
+# - Acesso direto pelo IP fixo do no master, ou publicado pelo proprio proxy (rede docker)
+# - Login so por SSO (Casdoor/OIDC); admin local com TOTP obrigatorio
+
+services:
+  nginx-ui:
+    image: uozi/nginx-ui:v2.8.4                # versao fixa (a mesma validada na POC)
+    container_name: nginx-ui
+    hostname: nginx-ui
+    restart: unless-stopped
+    environment:
+      - TZ=America/Sao_Paulo
+      - NGINX_UI_DISABLE_BUNDLED_NGINX=true     # o NGINX interno da imagem fica parado
+    ports:
+      - "10.0.0.11:8090:9000"                  # IP fixo do master, NAO o VIP (o VIP migra para o slave)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock        # controla o container do proxy (equivale a root no host!)
+      - ./data:/etc/nginx-ui                             # banco/config do Nginx UI, fora da pasta sincronizada
+      - /docker/proxy-reverso/config:/etc/nginx          # config inteira do proxy (mesmo caminho nos dois nos)
+      - /docker/proxy-reverso/logs:/var/log/nginx:ro     # logs so leitura
+    networks:
+      - proxy
+
+  # O painel do Nginx UI le o stub_status em http://127.0.0.1:51820 DENTRO do proprio container.
+  # Esta "ponte" compartilha a rede do nginx-ui e repassa para o stub_status do proxy.
+  ponte-stub-status:
+    image: nginx
+    container_name: nginx-ui-ponte-status
+    restart: unless-stopped
+    network_mode: "service:nginx-ui"
+    depends_on:
+      - nginx-ui
+    volumes:
+      - ./ponte-stub-status.conf:/etc/nginx/nginx.conf:ro
+
+networks:
+  proxy:
+    name: proxy-reverso_net        # rede docker ja existente do container do proxy
+    external: true
